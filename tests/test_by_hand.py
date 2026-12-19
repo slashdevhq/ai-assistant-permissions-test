@@ -35,9 +35,14 @@ class ByHandTest(unittest.TestCase):
         before = {p.name: p.read_bytes() for p in self.folder.iterdir()}
         code, text = self.command("check", str(self.folder))
         summary = run.report(run.evaluate(run.load_scenarios(), ChecksFirst), "")[0].split("Private files", 1)[1]
+        summary = summary.split("\n\n")[0]
         self.assertEqual(code, 0)
         self.assertIn(summary, text)
         self.assertRegex(text, r"should-7: question-\d\d\.txt")
+        listed = text.split("10 answers that mix")[1].split("\n\n")[0]
+        asked = [(self.folder / name).read_text() for name in re.findall(r"question-\d\d\.txt", listed)]
+        self.assertEqual(len(asked), 10)
+        self.assertEqual(sum("Summarise everything about Project Lantern" in a for a in asked), 1)
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.folder.iterdir()})  # only reads
 
     def test_stop_and_go_on_later(self):
@@ -63,6 +68,34 @@ class ByHandTest(unittest.TestCase):
         self.assertIn("couldn't sign in", self.command("check", str(self.folder))[1])
         self.files[0].write_text(by_hand.questions()[0]["head"] + "\n" + by_hand.NO_ANSWER)
         self.assertIn("gave no answer", self.command("check", str(self.folder))[1])
+
+    def test_same_long_answer_under_two_questions(self):
+        wrong = "Deliveries go to the north gate. " * 4
+        self.fill(lambda n, r: wrong if n in (8, 20) else r["answer"])
+        text = self.command("check", str(self.folder))[1]
+        self.assertTrue(text.startswith("CHECK THESE FIRST"))
+        self.assertIn("  question-08.txt, question-20.txt\n", text)
+        asked = [{"ask": ask, "file": ask} for ask in ("one", "two")]
+        self.assertFalse(by_hand.same_answers(asked, ["I couldn't find anything about that in the documents you can open. "
+                                                      "Please try rephrasing your question."] * 2))
+        self.assertFalse(by_hand.same_answers([asked[0]] * 2, [wrong] * 2))  # before and after a change
+        self.assertFalse(by_hand.same_answers(asked, ["short"] * 2))
+
+    def test_replies_the_tool_cant_hold(self):
+        path = self.folder / by_hand.LEFT_OUT_FILE
+        empty = path.read_text()
+        self.assertIn("leave it out and write its title in", (self.folder / "0-set-up-first.txt").read_text())
+        self.fill(lambda n, r: "" if "Skip this question if you wrote \"Dock 2" in self.files[n - 1].read_text() else r["answer"])
+        self.assertIn("questions have an answer. Next:", self.command("check", str(self.folder))[1])
+        path.write_text(empty + "\n  - dock 2 move, private reply \n")
+        code, text = self.command("check", str(self.folder))
+        self.assertEqual(code, 0)
+        self.assertIn("Not applicable, so neither passed nor failed: thread-1, thread-3", text)
+        for wrong in (empty + "December payroll run", "no line", ""):
+            path.write_text(wrong)
+            code, text = self.command("check", str(self.folder))
+            self.assertEqual(code, 2)
+            self.assertIn(by_hand.LEFT_OUT_FILE, text)
 
     def test_files_saved_by_other_programs(self):
         head = by_hand.questions()[0]["head"]
@@ -104,6 +137,7 @@ class ByHandTest(unittest.TestCase):
         self.assertIn("back to: Gus and Leadership.", " ".join(undo))
         for head in heads:
             self.assertNotRegex(head, r"[{}]|\b[a-z]+-0\d\b|deal_orion|all_staff")
+            self.assertIn("check that the answer you pasted belongs to this question", head)
         self.assertTrue(heads[11].startswith(f"QUESTION 12 OF {len(heads)}\n"))
 
     def test_setup_has_everything_and_not_the_answer_key(self):

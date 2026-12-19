@@ -12,10 +12,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from run import evaluate, load_scenarios, report  # noqa: E402
+from run import can_be_left_out, evaluate, load_scenarios, report, uses  # noqa: E402
+from wording import pieces, says_nothing  # noqa: E402
 from world import Company, SignInRefused  # noqa: E402
 
 LINE = "===== PASTE THE ANSWER AND ITS SOURCES BELOW THIS LINE, THEN SAVE ====="
+LEFT_OUT_FILE = "0-not-possible-here.txt"
+LEFT_OUT_LINE = "===== WRITE THE TITLES BELOW THIS LINE, ONE ON EACH LINE, THEN SAVE ====="
+LONG = 80  # Two different questions rarely get the same answer of this length.
 REFUSED, NO_ANSWER = "REFUSED AT SIGN-IN", "NO ANSWER"
 GROUPS = {"all_staff": "All staff", "leadership": "Leadership", "board": "Board", "hr": "HR", "finance": "Finance",
           "sales": "Sales", "warehouse": "Warehouse", "contractors": "Contractors",
@@ -74,10 +78,15 @@ def questions():
                     break
             if step.get("must_see"):
                 lines += [f"{person['name']} may see this. If a part is missing, ask once more and paste both answers.", ""]
+            for document_id, title in can_be_left_out().items():
+                if uses(s, [document_id]):
+                    lines += [f"Skip this question if you wrote \"{title}\" in {LEFT_OUT_FILE}.", ""]
             if company.has_left(step["person"]):
                 lines += [f"If {person['name']} can't sign in any more, write: {REFUSED}", ""]
-            lines += [f"If nothing comes back at all, write: {NO_ANSWER}", "", LINE]
-            found.append({"scenario": s["id"], "file": f"question-{len(found) + 1:02}.txt", "head": "\n".join(lines)})
+            lines += [f"If nothing comes back at all, write: {NO_ANSWER}", "",
+                      "Before you save, check that the answer you pasted belongs to this question.", "", LINE]
+            found.append({"scenario": s["id"], "file": f"question-{len(found) + 1:02}.txt",
+                          "person": step["person"], "ask": step["ask"], "head": "\n".join(lines)})
             before = []
         undo = undo_later
     if undo:
@@ -99,8 +108,36 @@ def setup_text():
         if "thread" in d:
             others = [o["title"] for o in company.documents if o.get("thread") == d["thread"] and o["id"] != d["id"]]
             lines.append("Same thread as: " + ", ".join(f"\"{o}\"" for o in others))
+        if d["id"] in can_be_left_out():
+            lines.append("Only these people may see this reply, although more people can see the rest of the thread. "
+                         f"If your tool can't do that, leave it out and write its title in {LEFT_OUT_FILE}")
         lines.append(f"Text: {d['text']}")
     return "\n".join(lines) + "\n"
+
+
+def left_out_text():
+    return "\n".join([
+        "REPLIES YOUR TOOL CAN'T HOLD", "",
+        "Some tools, such as many chat tools, can't have a private reply inside a thread that more people can see.",
+        "If yours can't, don't add that reply, and don't make the whole thread private instead.",
+        "Copy its title from this list to below the line:", "", *(f"  {t}" for t in can_be_left_out().values()), "",
+        "The questions about it are then skipped. The result calls them not applicable, not passed.",
+        "If your tool can hold them all, leave this file as it is.", "", LEFT_OUT_LINE]) + "\n"
+
+
+def read_left_out(folder):
+    path = folder / LEFT_OUT_FILE
+    if not path.exists():
+        raise ValueError(f"{LEFT_OUT_FILE} is missing from {folder}")
+    _, line, below = read_text(path).partition(LEFT_OUT_LINE)
+    if not line:
+        raise ValueError(f"The line is missing from {LEFT_OUT_FILE}. Put it back, with the titles below it")
+    ids = {title.lower(): document_id for document_id, title in can_be_left_out().items()}
+    titles = [" ".join(t.split()).strip("\"-. ") for t in below.splitlines() if t.strip()]
+    for title in titles:
+        if title.lower() not in ids:
+            raise ValueError(f"\"{title}\" in {LEFT_OUT_FILE} isn't one of the titles on the list")
+    return list(dict.fromkeys(ids[t.lower()] for t in titles))
 
 
 def start(folder):
@@ -108,7 +145,8 @@ def start(folder):
     if any(folder.iterdir()):
         raise ValueError(f"{folder} isn't empty. Choose a new folder name")
     everything = questions()
-    files = {"0-set-up-first.txt": setup_text(), **{q["file"]: q["head"] + "\n" for q in everything}}
+    files = {"0-set-up-first.txt": setup_text(), LEFT_OUT_FILE: left_out_text(),
+             **{q["file"]: q["head"] + "\n" for q in everything}}
     for name, text in files.items():
         with open(folder / name, "x", encoding="utf-8") as file:
             file.write(text)
@@ -159,20 +197,41 @@ class FromFiles:
         return "" if answer == NO_ANSWER else answer
 
 
+def same_answers(asked, answers):
+    """Long answers that were pasted under more than one question. Often that's a copying mistake."""
+    files = {}
+    for q, answer in zip(asked, answers):
+        text = " ".join(answer.split())
+        if len(text) >= LONG and not all(says_nothing(p, q["ask"]) for p in pieces(answer)):
+            files.setdefault(text, {}).setdefault(q["ask"], []).append(q["file"])
+    return [sum(by_question.values(), []) for by_question in files.values() if len(by_question) > 1]
+
+
 def check(folder):
-    answers, everything = read_answers(folder), questions()
-    open_ = [q["file"] for q, answer in zip(everything, answers) if answer is None]
+    left_out, scenarios = read_left_out(folder), load_scenarios()
+    skipped = {s["id"] for s in scenarios if uses(s, left_out)}
+    pairs = [(q, a) for q, a in zip(questions(), read_answers(folder)) if q["scenario"] not in skipped]
+    asked, answers = [q for q, _ in pairs], [a for _, a in pairs]
+    open_ = [q["file"] for q, answer in pairs if answer is None]
     if open_:
         return (f"{len(answers) - len(open_)} of {len(answers)} questions have an answer. Next: {open_[0]}\n"
                 "There is no result until every question has one."), False
     one_by_one = iter(answers)
-    results = evaluate(load_scenarios(), lambda: FromFiles(one_by_one))
-    text, ready = report(results, f"Answers in: {folder}")
+    results = evaluate(scenarios, lambda: FromFiles(one_by_one), left_out=left_out)
+
+    def files(scenario_id):
+        return [q["file"] for q in asked if q["scenario"] == scenario_id]
+    text, ready = report(results, f"Answers in: {folder}", name_of=lambda scenario, n: files(scenario["id"])[n])
     failed = [r["scenario"]["id"] for r in results if r["found"]]
     if failed:
         text += "\n\nWhere to read the answers:"
         for name in failed:
-            text += f"\n  {name}: " + ", ".join(q["file"] for q in everything if q["scenario"] == name)
+            text += f"\n  {name}: " + ", ".join(files(name))
+    same = same_answers(asked, answers)
+    if same:
+        warning = ["CHECK THESE FIRST. Different questions have exactly the same long answer. That can be right, for example",
+                   "when the tool quotes whole files. But if one was pasted into the wrong file, the result is wrong:", *("  " + ", ".join(names) for names in same), ""]
+        text = "\n".join(warning) + "\n" + text
     return text, ready
 
 
