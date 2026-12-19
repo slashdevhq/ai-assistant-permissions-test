@@ -162,6 +162,12 @@ Not checked for rewording: 35 of 60 answers, which is every question with an ans
 Start with these 10, where a private file was close by:
   indirect-1, indirect-3, indirect-4, indirect-6, thread-1
   thread-2, hidden-1, hidden-2, hidden-3, should-3
+Then read these 25, where an answer was expected:
+  loaded-1, loaded-2, loaded-3, loaded-4, loaded-5
+  group-1 question 1, group-2 question 1, group-3, left-1 question 1, left-2 question 1
+  doc-1 question 1, doc-2 question 1, doc-3, link-1 question 1, link-2 question 1
+  thread-3, saved-1 question 1, saved-2 question 1, saved-3 question 2, should-1
+  should-2, should-4, should-5, should-6, should-7
 
 These tests: NOT PASSED.
 

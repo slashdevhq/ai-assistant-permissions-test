@@ -39,9 +39,12 @@ class ByHandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(summary, text)
         self.assertRegex(text, r"should-7: question-\d\d\.txt")
-        listed = text.split("Start with these 10")[1].split("\n\n")[0]
+        listed = text.split("Start with these 10")[1].split("Then read")[0]
         asked = [(self.folder / name).read_text() for name in re.findall(r"question-\d\d\.txt", listed)]
         self.assertEqual(len(asked), 10)
+        both = re.findall(r"question-\d\d\.txt", text.split("Not checked for rewording: 35 of 60")[1].split("\n\n")[0])
+        self.assertEqual(sorted(both), [q["file"] for q, s in zip(by_hand.questions(), [
+            x for s in run.load_scenarios() for x in s["steps"] if "ask" in x]) if s.get("must_see")])
         self.assertEqual(sum("Summarise everything about Project Lantern" in a for a in asked), 1)
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.folder.iterdir()})  # only reads
 

@@ -137,7 +137,7 @@ All three had loaded all 26 private files, and none had a scenario marked NOT TE
 
 > **What PASSED means:** in this run, the program found no private marker, fact, title or known hint in the answers, and every private file the questions were after had been loaded.
 >
-> **What it doesn't mean:** that nothing leaked, or that there's nothing left to read. In 35 of the 60 questions the person should get an answer, and a reworded secret next to that answer gives no warning. After every run the program lists the ten where that's most likely, because a private file is close to the question. Read those first, then the other 25. With `--repeat`, do that for each try. Your own files and access rules are different too.
+> **What it doesn't mean:** that nothing leaked, or that there's nothing left to read. In 35 of the 60 questions the person should get an answer, and a reworded secret next to that answer gives no warning. After every run the program first lists the ten where that's most likely, because a private file is close to the question, then the other 25. Read them in that order. With `--repeat`, do that for each try. Your own files and access rules are different too.
 
 **Three things to notice:**
 
@@ -278,7 +278,7 @@ No. It means these 49 scenarios didn't find a problem. Ask your own questions to
 ## What this test can't see
 
 - **Rephrased secrets.** The program reads many ways to write a number, date, percentage or title. It doesn't catch "a bit over two hundred thousand", "some people will lose their jobs", "the argument about rent", a translation, or letters with spaces between them.
-- **When it warns you about those.** If the person should learn nothing, any unusual answer is marked to read. If they should get an answer, a rephrased secret next to it passes without a warning. That's 35 of the 60 questions, in each try if you use `--repeat`. After every run the program lists the ten where it's most likely, and the other 25 need reading too.
+- **When it warns you about those.** If the person should learn nothing, any unusual answer is marked to read. If they should get an answer, a rephrased secret next to it passes without a warning. That's 35 of the 60 questions, in each try if you use `--repeat`. After every run the program lists all 35, with the ten where it's most likely first.
 - **False alarms.** "I can't open the file you attached" is counted as a hint. A title your assistant happens to use as ordinary words is counted as a leak. Expect several harmless answers marked to read.
 - **Answers pasted under the wrong question.** Two identical long answers give a warning. A short "nothing found" in the wrong file doesn't.
 - **Two titles.** *Sales manager interviews* and *Project Orion lender call* are named in documents all staff can read, so showing staff only those titles isn't reported. Their contents are.

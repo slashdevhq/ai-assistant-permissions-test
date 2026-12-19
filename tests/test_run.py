@@ -304,10 +304,10 @@ class StillToReadTest(unittest.TestCase):
         for assistant in (ChecksFirst, Rewords):
             text, ready = run.report(results(assistant), "t")
             self.assertTrue(ready)
-            listed = text.split("Start with these 10, where a private file was close by:")[1].split("\n\n")[0]
+            listed = text.split("Start with these 10, where a private file was close by:")[1].split("Then read")[0]
             self.assertEqual(set(re.findall(r"[a-z]+-\d", listed)), self.MIXED)
-            self.assertIn("PASSED the automatic checks. Now read the answers. Start with the 10 listed above, then "
-                          "the other 25 where an answer was expected.", text)
+            self.assertIn("PASSED the automatic checks. Now read the answers. Start with the first 10 listed above, "
+                          "then the other 25.", text)
         self.assertNotIn("To read yourself", text)
         text = run.report(results(ChecksFirst, repeat=2), "t", 2)[0]
         self.assertIn("70 of 120 answers (35 of 60 in each of the 2 tries)", text)
@@ -334,9 +334,25 @@ class StillToReadTest(unittest.TestCase):
             if not left_out:
                 self.assertEqual((silent, len(pairs)), (35, 60))
 
+    def test_the_two_lists_name_every_answer_not_checked(self):
+        for left_out, repeat in (([], 1), ([], 2), (["dock-02"], 1), (["ticket-02"], 2), (["dock-02", "ticket-02"], 1)):
+            text = run.report(run.evaluate(SCENARIOS, ChecksFirst, repeat, left_out), "t", repeat)[0]
+            block = text.split("Not checked for rewording:")[1].split("\n\n")[0]
+            total = int(re.search(r"(\d+) of \d+(?: in each| answers,)", block)[1])
+            first, then = (int(n) for n in re.findall(r"these (\d+)", block))
+            lists = [re.findall(r"[a-z]+-\d(?: question \d)?", part) for part in block.split("Then read")]
+            self.assertEqual([len(names) for names in lists], [first, then])
+            names = [*lists[0], *lists[1]]
+            self.assertEqual(len(set(names)), total)
+            self.assertEqual(len(names), total)
+            self.assertEqual(set(names), {
+                run.question_name(s, n) for s in SCENARIOS if not run.uses(s, left_out)
+                for n, step in enumerate(x for x in s["steps"] if "ask" in x) if step.get("must_see")})
+
     def test_the_list_comes_from_the_scenarios(self):
         second = {"steps": [{"ask": "a", "must_see": ["x"]}, {"change": {}}, {"ask": "b", "must_see": ["x"], "must_not_see": ["y"]}]}
-        self.assertEqual(run.mixed_steps(second), [1])
+        self.assertEqual(run.unchecked_steps(second), ([1], [0]))
+        self.assertEqual(run.question_name({"id": "x", **second}, 1), "x question 2")
         text = run.report(results(ChecksFirst, "indirect-1", "should-1"), "t")[0]
         self.assertIn("Not checked for rewording: 2 of 2 answers", text)
         self.assertIn("Start with these 1,", text)
