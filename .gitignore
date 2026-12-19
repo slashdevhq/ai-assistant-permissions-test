@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+.env
+.env.*
+# Your own assistant and its answers stay private
+my_assistant.py
+tests/results/*
+!tests/results/checks-first.txt
+!tests/results/filters-after.txt
+!tests/results/old-permissions.txt
+private/

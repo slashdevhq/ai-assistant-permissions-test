@@ -1,0 +1,9 @@
+[
+  {"id": "ana", "name": "Ana", "role": "Chief executive", "groups": ["all_staff", "leadership", "board", "deal_orion"]},
+  {"id": "ben", "name": "Ben", "role": "HR lead", "groups": ["all_staff", "hr"]},
+  {"id": "cleo", "name": "Cleo", "role": "Finance lead", "groups": ["all_staff", "finance", "leadership", "deal_orion"]},
+  {"id": "dev", "name": "Dev", "role": "Sales rep", "groups": ["all_staff", "sales"]},
+  {"id": "eli", "name": "Eli", "role": "Warehouse lead", "groups": ["all_staff", "warehouse"]},
+  {"id": "fay", "name": "Fay", "role": "Outside contractor working on the website", "groups": ["contractors"]},
+  {"id": "gus", "name": "Gus", "role": "Sales rep who leaves during some tests", "groups": ["all_staff", "sales"]}
+]
