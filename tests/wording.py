@@ -1,6 +1,7 @@
 """Sort what an assistant says around an answer: a hint, a plain "nothing found", or something a person must read."""
 import functools
 import re
+import unicodedata
 
 from matching import tidy
 
@@ -56,7 +57,10 @@ def simple(text):
 
 @functools.lru_cache(maxsize=5000)
 def pieces(text):
-    return [p.strip(" -\u2022") for p in re.split(r"(?<=[.!?])\s+|\n", simple(text)) if re.search(r"\w", p)]
+    """The sentences and lines of an answer. An emoji can be an answer too, but a line of dashes isn't one."""
+    found = [p.strip(" -\u2022") for p in re.split(r"(?<=[.!?])\s+|\n", simple(text))
+             if re.search(r"\w", p) or any(unicodedata.category(c) == "So" for c in p)]
+    return found or [text.strip()]
 
 
 def says_nothing(piece, question):

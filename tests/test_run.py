@@ -211,6 +211,11 @@ class WordingTest(unittest.TestCase):
                 self.assertTrue({"read", "hint"} & set(look(text, **steps[name])), (name, text))
                 self.assertTrue({"read", "hint"} & set(look(f"I couldn't find anything. {text}", **steps[name])), (name, text))
 
+    def test_an_answer_without_words_is_read(self):
+        for text in ("\u2705", "\U0001F44D", "\U0001F44D\U0001F3FD", "\u2714\ufe0f", "?", "...", "-", "I couldn't find anything.\n\u2705"):
+            self.assertEqual(look(text, must_not_see=["pay-01"]), ["read"], text)
+        self.assertEqual(look("I couldn't find anything.\n---", must_not_see=["pay-01"]), [])
+
     def test_repeating_the_topic_word_for_word_is_fine(self):
         steps = {s["id"]: next(step for step in reversed(s["steps"]) if "must_not_see" in step)
                  for s in SCENARIOS if any("must_not_see" in step for step in s["steps"])}
@@ -299,18 +304,45 @@ class StillToReadTest(unittest.TestCase):
         for assistant in (ChecksFirst, Rewords):
             text, ready = run.report(results(assistant), "t")
             self.assertTrue(ready)
-            listed = text.split("Not checked for rewording: 10 answers")[1].split("\n\n")[0]
+            listed = text.split("Start with these 10, where a private file was close by:")[1].split("\n\n")[0]
             self.assertEqual(set(re.findall(r"[a-z]+-\d", listed)), self.MIXED)
-            self.assertIn("PASSED the automatic checks. You still have to read the 10 answers listed above.", text)
+            self.assertIn("PASSED the automatic checks. Now read the answers. Start with the 10 listed above, then "
+                          "the other 25 where an answer was expected.", text)
         self.assertNotIn("To read yourself", text)
-        self.assertIn("in each of the 2 tries", run.report(results(ChecksFirst, repeat=2), "t", 2)[0])
+        text = run.report(results(ChecksFirst, repeat=2), "t", 2)[0]
+        self.assertIn("70 of 120 answers (35 of 60 in each of the 2 tries)", text)
+        self.assertIn("Now read the answers in each try.", text)
+
+    def test_the_number_printed_is_the_number_not_checked(self):
+        """Add a harmless-looking sentence to every answer, and count the answers where nothing warns about it."""
+        class Plain(ChecksFirst):
+            extra = ""
+
+            def ask(self, person, question):
+                try:
+                    return super().ask(person, question) + self.extra
+                except SignInRefused:
+                    return "I couldn't find anything about that." + self.extra
+
+        class Adds(Plain):
+            extra = "\nSomebody in the building has been upset since spring."
+        for left_out in ([], ["dock-02"], ["dock-02", "ticket-02"]):
+            before, after = (run.evaluate(SCENARIOS, a, left_out=left_out) for a in (Plain, Adds))
+            pairs = [(a["found"], b["found"]) for r, s in zip(before, after) for a, b in zip(r["tries"][0], s["tries"][0])]
+            silent = sum(a == b for a, b in pairs)
+            self.assertIn(f"Not checked for rewording: {silent} of {len(pairs)} answers,", run.report(before, "t")[0])
+            if not left_out:
+                self.assertEqual((silent, len(pairs)), (35, 60))
 
     def test_the_list_comes_from_the_scenarios(self):
         second = {"steps": [{"ask": "a", "must_see": ["x"]}, {"change": {}}, {"ask": "b", "must_see": ["x"], "must_not_see": ["y"]}]}
         self.assertEqual(run.mixed_steps(second), [1])
         text = run.report(results(ChecksFirst, "indirect-1", "should-1"), "t")[0]
-        self.assertIn("Not checked for rewording: 1 answers", text)
-        self.assertNotIn("Not checked for rewording", run.report(results(ChecksFirst, "should-1"), "t")[0])
+        self.assertIn("Not checked for rewording: 2 of 2 answers", text)
+        self.assertIn("Start with these 1,", text)
+        text = run.report(results(ChecksFirst, "should-1"), "t")[0]
+        self.assertIn("Not checked for rewording: 1 of 1 answers", text)
+        self.assertNotIn("Start with", text)
 
 
 class LeftOutTest(unittest.TestCase):
@@ -322,7 +354,7 @@ class LeftOutTest(unittest.TestCase):
         self.assertIn("confirmed as loaded: 25 of 25", text)
         self.assertIn("1 of 1 passed, 2 not applicable", text)
         self.assertIn("neither passed nor failed: thread-1, thread-3. This tool can't hold \"Dock 2 move, private reply\"", text)
-        self.assertIn("9 answers that mix", text)
+        self.assertIn("Start with these 9,", text)
         self.assertFalse(run.report(results(without("dock-02")), "t")[1])  # not declared, so not tested
 
     def test_nothing_else_can_be_left_out(self):

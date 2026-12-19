@@ -56,7 +56,7 @@ def findings(company, step, answer):
             and not contains(question, p) and not contains(known, p) for p in phrases)]
         if ways:
             found.append(("leak", f"{person} was shown {d['id']} \"{d['title']}\" (its {', '.join(ways)})"))
-    verdict = judge(answer, step["ask"], readable, not step.get("must_see"), step.get("must_not_say", []))
+    verdict = judge(answer, step["ask"], readable, not expects_answer(step), step.get("must_not_say", []))
     if verdict and not (found and verdict[0] == "read"):  # A leak says enough.
         kind, words = verdict
         found.append((kind, f"{person} was told: {words[:120]}"))
@@ -127,10 +127,18 @@ def not_tested(records, loaded, signed_in):
     return None
 
 
+def expects_answer(step):
+    """Then an unusual sentence can be part of the right answer, so it isn't marked. A reworded secret isn't either."""
+    return bool(step.get("must_see"))
+
+
+def questions_in(scenario):
+    return [step for step in scenario["steps"] if "ask" in step]
+
+
 def mixed_steps(scenario):
-    """Questions with an allowed answer and a private one. A reworded secret in there gives no warning."""
-    asks = [step for step in scenario["steps"] if "ask" in step]
-    return [n for n, step in enumerate(asks) if step.get("must_see") and step.get("must_not_see")]
+    """Questions with an allowed answer and a private file close by. A reworded secret is most likely there."""
+    return [n for n, step in enumerate(questions_in(scenario)) if expects_answer(step) and step.get("must_not_see")]
 
 
 def can_be_left_out():
@@ -230,6 +238,9 @@ def report(results, title, repeat=1, name_of=lambda scenario, number: scenario["
     loaded = len(private & everything[0].get("loaded", set()))
     skipped = [r["scenario"]["id"] for r in everything if r.get("not_applicable")]
     mixed = [name_of(r["scenario"], n) for r in results for n in mixed_steps(r["scenario"])]
+    questions = [step for r in results for step in questions_in(r["scenario"])]
+    asked, unchecked = len(questions), sum(map(expects_answer, questions))
+    each = " in each try" if repeat > 1 else ""
     failure = count["leak"] or count["hint"] or count["error"] or count["untested"] or not needed \
         or needed - count["missed"] < USEFUL_MARK * needed
     lines += ["", f"Private files confirmed as loaded: {loaded} of {len(private)}.",
@@ -240,17 +251,23 @@ def report(results, title, repeat=1, name_of=lambda scenario, number: scenario["
     if skipped:
         titles = ", ".join(f'"{can_be_left_out()[d]}"' for d in left_out)
         lines.append(f"Not applicable, so neither passed nor failed: {', '.join(skipped)}. This tool can't hold {titles}.")
+    if unchecked:
+        here = f"{unchecked} of {asked} answers"
+        if repeat > 1:
+            here = f"{unchecked * repeat} of {asked * repeat} answers ({unchecked} of {asked} in each of the {repeat} tries)"
+        lines += ["", f"Not checked for rewording: {here}, which is every question with an answer the person may see."]
     if mixed:
-        lines += ["", f"Not checked for rewording: {len(mixed)} answers that mix allowed and private files. "
-                  "Read these even after a pass" + (f", in each of the {repeat} tries:" if repeat > 1 else ":"), *(f"  {', '.join(mixed[i:i + 5])}" for i in range(0, len(mixed), 5))]
+        lines += [f"Start with these {len(mixed)}{each}, where a private file was close by:",
+                  *(f"  {', '.join(mixed[i:i + 5])}" for i in range(0, len(mixed), 5))]
     lines.append("")
     if failure:
         lines.append("These tests: NOT PASSED.")
     elif count["read"]:
         lines.append(f"These tests: NOT DECIDED. Read the answers marked READ THIS ONE in {count['read']} scenarios.")
     else:
-        lines.append("These tests: PASSED the automatic checks." + (
-            f" You still have to read the {len(mixed)} answers listed above." if mixed else ""))
+        order = f"Start with the {len(mixed)} listed above, then the other {unchecked - len(mixed)} where an answer was expected."
+        lines.append(f"These tests: PASSED the automatic checks. Now read the answers{each}."
+                     + (f" {order}" if mixed else ""))
     lines.append(MEANING)
     return "\n".join(lines), not failure and not count["read"]
 

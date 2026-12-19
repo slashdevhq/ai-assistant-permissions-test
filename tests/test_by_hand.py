@@ -39,7 +39,7 @@ class ByHandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(summary, text)
         self.assertRegex(text, r"should-7: question-\d\d\.txt")
-        listed = text.split("10 answers that mix")[1].split("\n\n")[0]
+        listed = text.split("Start with these 10")[1].split("\n\n")[0]
         asked = [(self.folder / name).read_text() for name in re.findall(r"question-\d\d\.txt", listed)]
         self.assertEqual(len(asked), 10)
         self.assertEqual(sum("Summarise everything about Project Lantern" in a for a in asked), 1)
