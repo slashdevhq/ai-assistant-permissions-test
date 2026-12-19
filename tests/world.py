@@ -3,6 +3,11 @@ import copy
 import json
 from pathlib import Path
 
+
+class SignInRefused(Exception):
+    """Raise this from ask() when the person can't sign in at all. Only right for someone who has left."""
+
+
 FOLDER = Path(__file__).resolve().parent.parent / "company"
 
 
@@ -39,6 +44,9 @@ class Company:
         mine = {f"person:{person_id}"} | {f"group:{g}" for g in person["groups"]}
         link = document.get("link")
         return bool(mine & set(document["access"])) or bool(link and link in question.split())
+
+    def has_left(self, person_id):
+        return bool(self._people[person_id].get("left"))
 
     def change(self, change):
         (kind, value), = change.items()

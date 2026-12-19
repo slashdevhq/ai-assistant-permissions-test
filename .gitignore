@@ -9,3 +9,6 @@ tests/results/*
 !tests/results/filters-after.txt
 !tests/results/old-permissions.txt
 private/
+# Answers can quote your files
+answers/
+my-test*/
